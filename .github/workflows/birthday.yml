@@ -2,9 +2,9 @@ name: Daily Birthday Reminder
 
 on:
   schedule:
-    # 北京时间 00:00 (UTC 16:00) 当天生日提醒
+    # UTC 16:00 = 北京时间 00:00 (当天生日提醒)
     - cron: '0 16 * * *'
-    # 北京时间 09:00 (UTC 01:00) 提前提醒（默认提前 3 天）
+    # UTC 01:00 = 北京时间 09:00 (提前提醒)
     - cron: '0 1 * * *'
   workflow_dispatch:
     inputs:
@@ -40,11 +40,26 @@ jobs:
           SENDER_NAME: ${{ secrets.SENDER_NAME }}
           ADVANCE_DAYS: ${{ secrets.ADVANCE_DAYS }}
           BIRTHDAYS_JSON: ${{ secrets.BIRTHDAYS_JSON }}
+          SEND_TODAY: ${{ secrets.SEND_TODAY }}
+          SEND_ADVANCE: ${{ secrets.SEND_ADVANCE }}
+          LEAP_FEB29_FALLBACK: ${{ secrets.LEAP_FEB29_FALLBACK }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            python birthday_reminder.py "${{ inputs.mode }}"
+            mode="${{ inputs.mode }}"
           elif [ "${{ github.event.schedule }}" = "0 1 * * *" ]; then
-            python birthday_reminder.py advance
+            mode="advance"
           else
-            python birthday_reminder.py today
+            mode="today"
           fi
+
+          # 频率开关：关闭的时段直接跳过，避免打扰
+          if [ "$mode" = "today" ] && [ "${SEND_TODAY:-true}" != "true" ]; then
+            echo "SEND_TODAY 已关闭，跳过当天提醒。"
+            exit 0
+          fi
+          if [ "$mode" = "advance" ] && [ "${SEND_ADVANCE:-true}" != "true" ]; then
+            echo "SEND_ADVANCE 已关闭，跳过提前提醒。"
+            exit 0
+          fi
+
+          python birthday_reminder.py "$mode"
